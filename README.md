@@ -428,3 +428,5 @@ Save the following 9 screenshots inside `screenshots/` before final submission:
   `terraform/main.tf` computes host mount paths using `abspath("${path.module}/../...")` instead of hardcoding any user home directory.
 - **How are both ARM64 (Apple Silicon) and x86_64 (Windows/Intel) supported?**
   `docker/Dockerfile` uses multi-arch `debian:12-slim` and installs `puppet-agent` (`8.10.0`) from Puppet's official Debian 12 APT repository, which provides both `arm64` and `amd64` packages.
+
+Live Link : https://terraform-puppet-webserver-website.vercel.app/
