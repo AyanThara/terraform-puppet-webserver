@@ -2,9 +2,9 @@
 
 ## 1. Project Objective
 
-This project implements a reproducible, fully local **Infrastructure as Code (IaC)** and **Configuration Management** pipeline for deploying and maintaining an Nginx web server without using cloud providers, virtual machines, or Kubernetes.
+This project implements a reproducible, **100% local** **Infrastructure as Code (IaC)** and **Configuration Management** pipeline for deploying and maintaining an Nginx web server. **It runs strictly on local Docker Desktop — no AWS, cloud infrastructure, virtual machines, or paid services are used.**
 
-- **Terraform** (`1.17.1`, `kreuzwerker/docker` `~> 3.0`) automates infrastructure provisioning by building a custom Debian 12 ARM64 Docker image, creating and starting the container, mapping ports, and mounting local project directories.
+- **Terraform** (`1.17.1`, `kreuzwerker/docker` `~> 3.0`) automates infrastructure provisioning by building a custom Debian 12 Docker image (`linux/arm64` on Apple Silicon, `linux/amd64` on Intel/AMD), creating and starting the container, mapping ports, and mounting local project directories with portable paths.
 - **Puppet Agent** (`8.10.0`) executes declaratively inside the container to install/verify Nginx, deploy website files and server configuration, manage the Nginx service without `systemd`, maintain idempotency, and automatically remediate configuration and service drift.
 - **Nginx** (`1.22.1`) serves a responsive DevOps dashboard at `http://localhost:8082` and exposes a plain-text health endpoint at `http://localhost:8082/health`.
 
@@ -14,7 +14,7 @@ This project implements a reproducible, fully local **Infrastructure as Code (Ia
 
 ```text
 +-----------------------------------------------------------------------+
-|                Host Machine (macOS Apple Silicon ARM64)               |
+|                Host Machine (macOS / Windows / Linux)                 |
 |                                                                       |
 |  1. Terraform 1.17.1 (kreuzwerker/docker ~> 3.0)                      |
 |     - Builds custom image from docker/Dockerfile                      |
@@ -27,7 +27,7 @@ This project implements a reproducible, fully local **Infrastructure as Code (Ia
                                     |
                                     v
 +-----------------------------------------------------------------------+
-|            Docker Container (Debian 12 Bookworm - ARM64)              |
+|            Docker Container (Debian 12 Bookworm - Multi-Arch)         |
 |            PID 1: /sbin/docker-init -- sleep infinity                 |
 |                                                                       |
 |  2. Puppet Agent 8.10.0 (/opt/puppet/manifests/site.pp)               |
@@ -68,10 +68,11 @@ This project implements a reproducible, fully local **Infrastructure as Code (Ia
 ## 4. Folder Structure
 
 ```text
-Terraform-Puppet-WebServer/
+terraform-puppet-webserver/
+├── .gitattributes              # Enforces Unix LF line endings on Windows/macOS checkouts
 ├── .gitignore                  # Excludes Terraform state, .terraform/, logs, secrets, .DS_Store
 ├── docker/
-│   └── Dockerfile              # Debian 12 ARM64 image with Puppet 8.10.0, Nginx 1.22.1, curl, procps
+│   └── Dockerfile              # Debian 12 image with Puppet 8.10.0, Nginx 1.22.1, curl, procps
 ├── terraform/
 │   ├── .terraform.lock.hcl     # Provider dependency lock file (tracked in Git)
 │   ├── versions.tf             # Terraform >= 1.5.0 & kreuzwerker/docker (~> 3.0) provider
@@ -119,10 +120,10 @@ Terraform manages the entire container lifecycle declaratively across four files
    - `host_port`: `8082` (chosen to avoid conflicts with services already listening on `8080`/`8081`)
    - `container_port`: `80`
 3. **`terraform/main.tf`**:
-   - Uses `abspath("${path.module}/../...")` in `locals` for portable macOS paths to `docker/`, `puppet/`, and `website/`.
+   - Uses `abspath("${path.module}/../...")` in `locals` for portable paths across macOS, Linux, and Windows to `docker/`, `puppet/`, and `website/` (no hardcoded home directory paths).
    - **`docker_image.webserver`**: Builds the custom image from `docker/Dockerfile` and tracks `filesha256` of the `Dockerfile` in `triggers`.
    - **`docker_container.webserver`**: Starts `terraform-puppet-nginx` with `init = true`, `restart = "unless-stopped"`, maps `0.0.0.0:8082 -> 80/tcp`, and bind-mounts `./puppet` to `/opt/puppet` and `./website` to `/opt/website`.
-   - **`terraform_data.puppet_apply`**: Depends on `docker_container.webserver` and re-triggers whenever the container ID or SHA-256 of `site.pp` or `nginx.conf` changes. Runs `docker exec terraform-puppet-nginx puppet apply --detailed-exitcodes /opt/puppet/manifests/site.pp` via `local-exec`, treating Puppet exit codes `0` (no changes) and `2` (changes applied cleanly) as success and failing on `4` or `6`.
+   - **`terraform_data.puppet_apply`**: Depends on `docker_container.webserver` and re-triggers whenever the container ID or SHA-256 of `site.pp` or `nginx.conf` changes. Runs `docker exec terraform-puppet-nginx` using Puppet's embedded Ruby (`/opt/puppetlabs/puppet/bin/ruby`) to invoke `puppet apply --detailed-exitcodes /opt/puppet/manifests/site.pp` without relying on host `/bin/sh` (so `terraform apply` works on both macOS/Linux and Windows), treating Puppet exit codes `0` (no changes) and `2` (changes applied cleanly) as success and failing on `4` or `6`.
 4. **`terraform/outputs.tf`**:
    - Outputs `image_id`, `image_name`, `container_id`, `container_name`, `website_url` (`http://localhost:8082`), and `health_check_url` (`http://localhost:8082/health`).
 
@@ -159,71 +160,122 @@ Nginx is configured with a self-contained `/etc/nginx/nginx.conf` deployed by Pu
 
 ---
 
-## 9. Prerequisites and Setup (macOS Apple Silicon)
+## 9. Fresh-Machine Setup Guide (macOS & Windows)
 
-Ensure the following are installed and running on macOS:
-- **Docker Desktop** (`29.2.1` or newer, running)
-- **Terraform** (`>= 1.5.0`, tested with `1.17.1`)
-- **curl** (pre-installed on macOS)
-- **Git** (for version control)
+Follow these steps to demonstrate the project on any fresh macOS or Windows laptop. **This project uses local Docker Desktop only — no AWS account, cloud credentials, or virtual machines are required.** Because local `.terraform/` and `*.tfstate` files are excluded by `.gitignore`, a fresh clone initializes its own clean provider binary and state on the host laptop.
 
-Verify prerequisites and move into the Terraform directory:
+### Step 1: Install Prerequisites
 
+#### On macOS (Apple Silicon or Intel)
+1. **Git**: Run `xcode-select --install` (or `brew install git`).
+2. **Docker Desktop**: Install [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop/) and **start the Docker Desktop app** (wait until the whale icon shows running).
+3. **Terraform (`>= 1.5.0`)**: Install via Homebrew:
+   ```bash
+   brew tap hashicorp/tap
+   brew install hashicorp/tap/terraform
+   ```
+
+#### On Windows (10 / 11)
+1. **Git**: Install [Git for Windows](https://git-scm.com/download/win).
+2. **Docker Desktop**: Install [Docker Desktop for Windows](https://www.docker.com/products/docker-desktop/) with **WSL 2 backend enabled** and **start Docker Desktop** before running Terraform.
+3. **Terraform (`>= 1.5.0`)**: Install via `winget` in PowerShell:
+   ```powershell
+   winget install Hashicorp.Terraform
+   ```
+   *(Close and reopen PowerShell after installing so `terraform` is available in `PATH`.)*
+
+Verify all three tools work on either OS:
 ```bash
+git --version
 docker --version
-docker info --format '{{.ServerVersion}} {{.Architecture}}'
+docker info --format "{{.ServerVersion}} {{.Architecture}}"
 terraform --version
-cd Terraform-Puppet-WebServer/terraform
 ```
 
-Ensure host port `8082` is free before deploying (`lsof -nP -iTCP:8082 -sTCP:LISTEN`).
+### Step 2: Clone the Repository & Open the Terraform Folder
+```bash
+git clone https://github.com/AyanThara/terraform-puppet-webserver.git
+cd terraform-puppet-webserver
+cd terraform
+```
+
+### Step 3: Check That Port `8082` Is Free
+This project maps host port **`8082`** to container port **`80`**. Check that nothing else is listening on `8082`:
+
+- **macOS (Terminal)**:
+  ```bash
+  lsof -nP -iTCP:8082 -sTCP:LISTEN
+  ```
+  *(No output means port `8082` is free.)*
+
+- **Windows (PowerShell)**:
+  ```powershell
+  Get-NetTCPConnection -LocalPort 8082 -ErrorAction SilentlyContinue
+  ```
+  *(Or in Command Prompt: `netstat -ano | findstr :8082`. No output means port `8082` is free.)*
+
+*(If `8082` is already occupied on the demonstration laptop, pass `-var="host_port=8083"` to `terraform plan` / `terraform apply` and visit `http://localhost:8083` instead.)*
 
 ---
 
-## 10. Deployment and Verification Commands
+## 10. Deployment, Verification, and Teardown Commands
 
-Run all Terraform commands from `Terraform-Puppet-WebServer/terraform`:
+Run these commands inside `terraform-puppet-webserver/terraform`:
 
+### 1. Deploy Infrastructure & Run Puppet
 ```bash
-# 1. Initialize providers (.terraform.lock.hcl is already tracked)
+# 1. Initialize Terraform and download the kreuzwerker/docker provider
 terraform init
 
-# 2. Check formatting and validate configuration
-terraform fmt -check -diff
+# 2. Validate HCL syntax and configuration
 terraform validate
 
-# 3. Preview execution plan (3 resources to add)
+# 3. Preview planned resources (Plan: 3 to add, 0 to change, 0 to destroy.)
 terraform plan
 
-# 4. Build image, start container, and run Puppet
-terraform apply -auto-approve
-
-# 5. View Terraform outputs and state
-terraform output
-terraform state list
+# 4. Build image, start container, and execute Puppet inside it
+terraform apply
 ```
+*(Type `yes` when prompted, or pass `-auto-approve` to skip the prompt. First-time `terraform apply` takes a few minutes while downloading `debian:12-slim` and `puppet-agent`.)*
 
-### Website and Health-Check Verification
-Open `http://localhost:8082` in your browser or verify with `curl`:
+### 2. Verify Website and Health Endpoint
+Open **`http://localhost:8082`** in any web browser to view the DevOps dashboard, or verify from the terminal:
 
-```bash
-# Verify container is running with 8082->80 mapping
-docker ps --filter "name=terraform-puppet-nginx"
-
-# Verify Nginx process inside container
-docker exec terraform-puppet-nginx service nginx status
-
-# Verify HTTP 200 and Server header (version hidden)
-curl -sI http://localhost:8082
-
-# Verify /health endpoint returns exact body "OK"
-curl -sS http://localhost:8082/health
-curl -i http://localhost:8082/health
-```
+- **macOS (Terminal)**:
+  ```bash
+  curl -sI http://localhost:8082
+  curl -i http://localhost:8082/health
+  ```
+- **Windows (PowerShell)** *(use `curl.exe`, because `curl` is an alias for `Invoke-WebRequest` in PowerShell)*:
+  ```powershell
+  curl.exe -sI http://localhost:8082
+  curl.exe -i http://localhost:8082/health
+  ```
 
 Expected responses:
-- `http://localhost:8082`: `HTTP/1.1 200 OK`, `Server: nginx`
+- `http://localhost:8082`: `HTTP/1.1 200 OK`, `Server: nginx` (version hidden)
 - `http://localhost:8082/health`: `HTTP/1.1 200 OK`, `Content-Type: text/plain`, `Content-Length: 2`, exact body `OK`
+
+### 3. Verify Docker Container & Puppet Configuration
+```bash
+# Confirm container is running with 8082 -> 80 port mapping
+docker ps --filter "name=terraform-puppet-nginx"
+
+# Confirm Nginx is running inside the container
+docker exec terraform-puppet-nginx service nginx status
+
+# Confirm Puppet idempotency (second run reports zero changes, exit code 0)
+docker exec terraform-puppet-nginx puppet apply --detailed-exitcodes /opt/puppet/manifests/site.pp
+```
+
+### 4. Safely Stop and Remove the Project (`terraform destroy`)
+When finished with the demonstration, remove only the project's container, image, and Terraform state without touching unrelated Docker containers or images:
+
+```bash
+# Run from terraform-puppet-webserver/terraform
+terraform destroy
+```
+*(Type `yes` when prompted, or use `terraform destroy -auto-approve`.)*
 
 ---
 
@@ -304,7 +356,7 @@ curl -sS http://localhost:8082/health
 Before destroying, inspect Terraform state and verify the exact destroy plan so unrelated containers and images remain untouched:
 
 ```bash
-cd Terraform-Puppet-WebServer/terraform
+cd terraform-puppet-webserver/terraform
 
 # Verify only the 3 project resources are in state
 terraform state list
@@ -372,7 +424,7 @@ Save the following 9 screenshots inside `screenshots/` before final submission:
   Terraform handles **Infrastructure as Code (IaC)** (building the image, creating the container, port mapping, and mounts), while Puppet handles **Configuration Management** (software installation, website syncing, `nginx.conf` deployment, service state, and drift remediation inside the container).
 - **What does `--detailed-exitcodes` mean in Puppet?**
   `0` = succeeded with no changes (idempotent); `2` = succeeded with changes applied; `4` or `6` = failures occurred.
-- **How are macOS paths kept portable in Terraform?**
+- **How are host mount paths kept portable across macOS and Windows?**
   `terraform/main.tf` computes host mount paths using `abspath("${path.module}/../...")` instead of hardcoding any user home directory.
-- **How is ARM64 compatibility ensured?**
-  `docker/Dockerfile` uses multi-arch `debian:12-slim` and installs `puppet-agent` (`8.10.0`) from Puppet's official Debian 12 `arm64` APT repository.
+- **How are both ARM64 (Apple Silicon) and x86_64 (Windows/Intel) supported?**
+  `docker/Dockerfile` uses multi-arch `debian:12-slim` and installs `puppet-agent` (`8.10.0`) from Puppet's official Debian 12 APT repository, which provides both `arm64` and `amd64` packages.

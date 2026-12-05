@@ -50,15 +50,6 @@ resource "terraform_data" "puppet_apply" {
   ]
 
   provisioner "local-exec" {
-    interpreter = ["/bin/sh", "-c"]
-    command     = <<-EOT
-      docker exec ${docker_container.webserver.name} puppet apply --detailed-exitcodes /opt/puppet/manifests/site.pp
-      rc=$?
-      if [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ]; then
-        exit 0
-      else
-        exit "$rc"
-      fi
-    EOT
+    command = "docker exec ${docker_container.webserver.name} /opt/puppetlabs/puppet/bin/ruby -e \"_, s = Process.wait2(Process.spawn(*ARGV)); exit([0, 2].include?(s.exitstatus) ? 0 : (s.exitstatus ? s.exitstatus : 1))\" puppet apply --detailed-exitcodes /opt/puppet/manifests/site.pp"
   }
 }

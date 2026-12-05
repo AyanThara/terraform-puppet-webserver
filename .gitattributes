@@ -1,0 +1,2 @@
+# Ensure consistent Unix LF line endings across macOS, Linux, and Windows checkouts
+* text=auto eol=lf
