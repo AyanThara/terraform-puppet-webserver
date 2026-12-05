@@ -8,8 +8,7 @@ This project implements a reproducible, fully local **Infrastructure as Code (Ia
 - **Puppet Agent** (`8.10.0`) executes declaratively inside the container to install/verify Nginx, deploy website files and server configuration, manage the Nginx service without `systemd`, maintain idempotency, and automatically remediate configuration and service drift.
 - **Nginx** (`1.22.1`) serves a responsive DevOps dashboard at `http://localhost:8082` and exposes a plain-text health endpoint at `http://localhost:8082/health`.
 
------
-
+----
 ## 2. Architecture and Workflow
 
 ```text
