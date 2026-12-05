@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Automated Web Server Deployment — Terraform &amp; Puppet</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">DevOps Project</span>
+        <span class="brand-title">Terraform + Puppet Local Web Server</span>
+      </div>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#architecture">Architecture</a>
+        <a href="#stack">Stack</a>
+        <a href="#status">Live Status</a>
+        <a href="#workflow">Workflow</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero / Project Overview -->
+    <section class="hero card">
+      <div class="hero-text">
+        <p class="eyebrow">Infrastructure as Code &amp; Configuration Management</p>
+        <h1>Automated Local Web Server Deployment</h1>
+        <p class="lead">
+          A local, reproducible DevOps pipeline running on Apple Silicon (ARM64).
+          <strong>Terraform</strong> provisions a <strong>Debian 12</strong> Docker container,
+          and <strong>Puppet Agent 8</strong> configures and enforces <strong>Nginx</strong>
+          inside the container without relying on cloud providers or systemd.
+        </p>
+        <div class="hero-meta">
+          <span class="pill">Host Endpoint: <code>http://localhost:8082</code></span>
+          <span class="pill">Health Endpoint: <code>GET /health</code></span>
+          <span class="pill">OS: Debian 12 (Bookworm ARM64)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Deployment & Health-Check Status (Actual Browser Checks) -->
+    <section id="status" class="section">
+      <div class="section-header">
+        <div>
+          <h2>Deployment &amp; Health-Check Status</h2>
+          <p class="section-subtitle">
+            Real-time browser checks against the Nginx server serving this page (no simulated metrics).
+          </p>
+        </div>
+        <button id="recheck-btn" class="btn" type="button">Run Live Checks</button>
+      </div>
+
+      <div class="grid grid-4">
+        <article class="card metric-card">
+          <span class="metric-label">Health Endpoint (<code>/health</code>)</span>
+          <strong id="health-status" class="metric-value status-pending">Checking...</strong>
+          <span id="health-detail" class="metric-detail">Fetching /health</span>
+        </article>
+
+        <article class="card metric-card">
+          <span class="metric-label">Response Latency</span>
+          <strong id="latency-value" class="metric-value">--</strong>
+          <span class="metric-detail">Measured round-trip via Fetch API</span>
+        </article>
+
+        <article class="card metric-card">
+          <span class="metric-label">Nginx Server Header</span>
+          <strong id="server-header" class="metric-value">--</strong>
+          <span id="server-header-detail" class="metric-detail">Checks <code>server_tokens off</code></span>
+        </article>
+
+        <article class="card metric-card">
+          <span class="metric-label">Last Checked</span>
+          <strong id="last-checked" class="metric-value">--</strong>
+          <span id="origin-url" class="metric-detail">Origin: loading...</span>
+        </article>
+      </div>
+    </section>
+
+    <!-- Architecture Overview -->
+    <section id="architecture" class="section">
+      <div class="section-header">
+        <div>
+          <h2>Architecture Overview</h2>
+          <p class="section-subtitle">
+            Clear separation of responsibilities: Terraform creates the infrastructure; Puppet configures the software inside it.
+          </p>
+        </div>
+      </div>
+
+      <div class="card architecture-diagram" role="region" aria-label="Deployment Architecture Flow">
+        <div class="arch-node">
+          <span class="arch-step">1. Host (macOS ARM64)</span>
+          <h3>Terraform 1.17</h3>
+          <p>Builds custom image &amp; launches container via Docker Desktop</p>
+        </div>
+        <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+        <div class="arch-node">
+          <span class="arch-step">2. Container Runtime</span>
+          <h3>Docker (Debian 12)</h3>
+          <p>Maps <code>8082 &rarr; 80</code> and mounts <code>/opt/puppet</code> &amp; <code>/opt/website</code></p>
+        </div>
+        <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+        <div class="arch-node">
+          <span class="arch-step">3. Config Management</span>
+          <h3>Puppet Agent 8</h3>
+          <p>Applies <code>site.pp</code>, syncs files, validates &amp; runs Nginx</p>
+        </div>
+        <div class="arch-arrow" aria-hidden="true">&rarr;</div>
+        <div class="arch-node">
+          <span class="arch-step">4. Web Serving</span>
+          <h3>Nginx</h3>
+          <p>Serves <code>/var/www/project</code> &amp; <code>/health</code> on port 80</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Technology Sections -->
+    <section id="stack" class="section">
+      <div class="section-header">
+        <div>
+          <h2>Infrastructure &amp; Configuration Components</h2>
+          <p class="section-subtitle">
+            Designed specifications declared in this repository's Terraform, Docker, Puppet, and Nginx files.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <article class="card spec-card">
+          <div class="spec-badge">Provisioning</div>
+          <h3>Terraform Provisioning</h3>
+          <p>
+            Uses the <code>kreuzwerker/docker</code> (3.x) provider to manage the container lifecycle declaratively.
+          </p>
+          <ul class="spec-list">
+            <li><span>Build Source:</span> <code>docker/Dockerfile</code></li>
+            <li><span>Port Mapping:</span> <code>localhost:8082 &rarr; container:80</code></li>
+            <li><span>Mount 1:</span> <code>./puppet &rarr; /opt/puppet</code></li>
+            <li><span>Mount 2:</span> <code>./website &rarr; /opt/website</code></li>
+            <li><span>Post-Create Action:</span> Executes <code>puppet apply</code> inside container</li>
+          </ul>
+        </article>
+
+        <article class="card spec-card">
+          <div class="spec-badge">Configuration</div>
+          <h3>Puppet Configuration Management</h3>
+          <p>
+            Applies <code>puppet/manifests/site.pp</code> idempotently to enforce desired server state and repair drift.
+          </p>
+          <ul class="spec-list">
+            <li><span>Package Resource:</span> Ensures <code>nginx</code> is installed</li>
+            <li><span>Web Root Directory:</span> Creates <code>/var/www/project</code></li>
+            <li><span>Content Sync:</span> Copies <code>/opt/website</code> to <code>/var/www/project</code></li>
+            <li><span>Config Deployment:</span> Deploys <code>/etc/nginx/nginx.conf</code></li>
+            <li><span>Service Control:</span> Container-safe management without <code>systemd</code></li>
+          </ul>
+        </article>
+
+        <article class="card spec-card">
+          <div class="spec-badge">Containerization</div>
+          <h3>Docker Container Specification</h3>
+          <p>
+            Lightweight Debian 12 image built natively for Apple Silicon (<code>linux/arm64</code>).
+          </p>
+          <ul class="spec-list">
+            <li><span>Base OS:</span> <code>debian:12-slim</code> (Bookworm)</li>
+            <li><span>Installed Tools:</span> Puppet Agent 8, Nginx, <code>curl</code>, <code>procps</code></li>
+            <li><span>Init Strategy:</span> Runs <code>sleep infinity</code> (no <code>systemd</code> dependency)</li>
+            <li><span>Isolation:</span> Scoped solely to project image and container</li>
+          </ul>
+        </article>
+
+        <article class="card spec-card">
+          <div class="spec-badge">Web Server</div>
+          <h3>Nginx Server Configuration</h3>
+          <p>
+            Configured via <code>puppet/files/nginx.conf</code> with version hiding and a dedicated health endpoint.
+          </p>
+          <ul class="spec-list">
+            <li><span>Listen Port:</span> <code>80</code> (IPv4 &amp; IPv6 default server)</li>
+            <li><span>Document Root:</span> <code>/var/www/project</code> (<code>index.html</code>)</li>
+            <li><span>Security Hardening:</span> <code>server_tokens off</code> hides version info</li>
+            <li><span>Health Check:</span> <code>/health</code> returns HTTP <code>200</code> plain text <code>OK</code></li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- Workflow Steps -->
+    <section id="workflow" class="section">
+      <div class="section-header">
+        <div>
+          <h2>Deployment Workflow Steps</h2>
+          <p class="section-subtitle">
+            End-to-end execution lifecycle from initial provisioning to drift remediation.
+          </p>
+        </div>
+      </div>
+
+      <div class="card">
+        <ol class="workflow-list">
+          <li>
+            <strong>1. Initialize &amp; Validate (<code>terraform init</code> / <code>validate</code>)</strong>
+            <p>Downloads the <code>kreuzwerker/docker</code> provider and checks HCL syntax and variable definitions.</p>
+          </li>
+          <li>
+            <strong>2. Build &amp; Provision (<code>terraform apply</code>)</strong>
+            <p>Builds the Debian 12 ARM64 image, starts the container on port <code>8082</code>, and mounts local directories.</p>
+          </li>
+          <li>
+            <strong>3. Configure via Puppet (<code>puppet apply /opt/puppet/manifests/site.pp</code>)</strong>
+            <p>Creates <code>/var/www/project</code>, deploys website assets and <code>nginx.conf</code>, and starts Nginx.</p>
+          </li>
+          <li>
+            <strong>4. Verify Idempotency &amp; Drift Correction</strong>
+            <p>Re-running Puppet reports zero changes when healthy, and automatically restores files or config if modified.</p>
+          </li>
+          <li>
+            <strong>5. Clean Teardown &amp; Recreation (<code>terraform destroy</code>)</strong>
+            <p>Removes only the project container and image without affecting unrelated Docker resources on the host.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>College DevOps Project &mdash; Automated Local Web Server Deployment</span>
+      <span>Terraform + Docker (Debian 12) + Puppet 8 + Nginx</span>
+    </div>
+  </footer>
+
+  <script src="/script.js"></script>
+</body>
+</html>
